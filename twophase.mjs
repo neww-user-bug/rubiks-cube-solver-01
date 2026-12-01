@@ -290,6 +290,32 @@ export function initTables() {
     const c = ((i / 2 / N_SLICE2) | 0);
     return (T.URtoDF[c * 18 + m] * N_SLICE2 + T.FRtoBR[slice * 18 + m]) * 2 + PARITY_MOVE[parity][m];
   });
+  // FT variant: a THIRD pairwise phase-1 pruning table, (flip, twist) jointly.
+  // The kit uses max(sliceFlip, sliceTwist); adding flipTwist keeps the heuristic
+  // admissible (each table is a lower bound on moves to fix its coordinates) and
+  // strictly stronger where flip and twist interact. 2048*2187 = 4,478,976 entries,
+  // built by BFS over the orientation subgroup at init.
+  {
+    const FT = N_FLIP * N_TWIST;
+    T.flipTwist = new Uint8Array(FT).fill(255);
+    T.flipTwist[0] = 0;
+    const q = new Int32Array(FT);
+    let head = 0, tail = 1, depth = 0, done = 1;
+    q[0] = 0;
+    while (done < FT) {
+      const levelEnd = tail;
+      depth++;
+      for (; head < levelEnd; head++) {
+        const s = q[head];
+        const flip = (s / N_TWIST) | 0, twist = s % N_TWIST;
+        for (let m = 0; m < 18; m++) {
+          const ns = T.flip[flip * 18 + m] * N_TWIST + T.twist[twist * 18 + m];
+          if (T.flipTwist[ns] === 255) { T.flipTwist[ns] = depth; q[tail++] = ns; done++; }
+        }
+      }
+    }
+    T.flipTwistDepth = depth;
+  }
   T.ready = true;
 }
 
@@ -318,7 +344,7 @@ export function solve(cube, { maxLength = 22, nodes = Infinity, first = false } 
   let spent = 0;
   let stop = false;
 
-  const dist1 = (flip, twist, slice) => Math.max(T.sliceFlip[N_SLICE1 * flip + slice], T.sliceTwist[N_SLICE1 * twist + slice]);
+  const dist1 = (flip, twist, slice) => Math.max(T.sliceFlip[N_SLICE1 * flip + slice], T.sliceTwist[N_SLICE1 * twist + slice], T.flipTwist[flip * N_TWIST + twist]);
   const dist2 = (urtodf, urftodlf, frtobr, parity) =>
     Math.max(T.sliceURtoDFParity[(N_SLICE2 * urtodf + frtobr) * 2 + parity], T.sliceURFtoDLFParity[(N_SLICE2 * urftodlf + frtobr) * 2 + parity]);
 
